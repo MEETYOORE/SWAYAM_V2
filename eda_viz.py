@@ -14,10 +14,10 @@ else:
     if hasattr(model, 'df') and model.df is not None:
         df = model.df
     else:
-        print("❌ No data found. Run PREPROCESSING/preprocessing.py first.")
+        print(" No data found. Run PREPROCESSING/preprocessing.py first.")
         exit(1)
 
-print(f"✅ Loaded {len(df):,} restaurants")
+print(f" Loaded {len(df):,} restaurants")
 
 # Create folder
 Path("DOCUMENTATION/IMAGES").mkdir(parents=True, exist_ok=True)
@@ -69,7 +69,7 @@ if all(col in df.columns for col in ['approx_cost', 'rate', 'location']):
     plt.tight_layout()
     plt.savefig('DOCUMENTATION/IMAGES/location_rating_heatmap.png', dpi=300, bbox_inches='tight')
     plt.close()
-    print("✅ Heatmap saved (top 10 locations + rating → avg cost)")
+    print("Heatmap saved (top 10 locations + rating → avg cost)")
 
-print("✅ EDA plots saved: DOCUMENTATION/IMAGES/*.png")
-print("📸 Add to PROGRESS_REPORT.docx!")
+print("EDA plots saved: DOCUMENTATION/IMAGES/*.png")
+print("Add to PROGRESS_REPORT.docx!")

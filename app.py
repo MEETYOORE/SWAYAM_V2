@@ -12,11 +12,11 @@ from src.content_based import ContentBasedRecommender
 
 app = Flask(__name__)
 
-print("🔄 Loading model...")
+print("Loading model...")
 model_path = Path("model/tfidf_model.pkl")
 with open(model_path, "rb") as f:
     model = pickle.load(f)
-print("✅ Model loaded! Ready for recommendations.")
+print("Model loaded! Ready for recommendations.")
 
 
 # @app.route("/", methods=["GET", "POST"])

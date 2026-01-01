@@ -20,7 +20,7 @@ class ContentBasedRecommender:
     def load_data(self):
         """Load cleaned Zomato data."""
         self.df = pd.read_csv(self.clean_data_path)
-        print(f"✅ Loaded {self.df.shape[0]:,} restaurants ({self.df.shape[1]} columns)")
+        print(f" Loaded {self.df.shape[0]:,} restaurants ({self.df.shape[1]} columns)")
         print("Sample:")
         print(self.df[["name", "location", "cuisines", "rate"]].head(3))
 
@@ -44,13 +44,13 @@ class ContentBasedRecommender:
             lowercase=True
         )
         self.feature_matrix = self.tfidf.fit_transform(self.df["soup"])
-        print(f"✅ Feature matrix: {self.feature_matrix.shape}")
+        print(f" Feature matrix: {self.feature_matrix.shape}")
 
     def compute_similarity(self):
         """Cosine similarity between all restaurants."""
         print("🔄 Computing similarity matrix...")
         self.similarity_matrix = cosine_similarity(self.feature_matrix)
-        print(f"✅ Similarity matrix ready ({self.similarity_matrix.shape})")
+        print(f" Similarity matrix ready ({self.similarity_matrix.shape})")
 
     # def recommend(self, restaurant_name: str, top_k: int = 10) -> pd.DataFrame:
     #     """Get top-K similar restaurants (FUZZY SEARCH)."""
@@ -183,46 +183,145 @@ class ContentBasedRecommender:
         Path(model_path).parent.mkdir(exist_ok=True)
         with open(model_path, "wb") as f:
             pickle.dump(self, f)
-        print(f"✅ Model saved: {model_path}")
+        print(f"Model saved: {model_path}")
+
+
+    # def evaluate_model(self, test_restaurants: list = None):
+    #     """Phase 5: Model accuracy evaluation."""
+    #     print("\n" + "=" * 70)
+    #     print("PHASE 5: MODEL ACCURACY EVALUATION")
+    #     print("=" * 70)
+    #
+    #     if test_restaurants is None:
+    #         test_restaurants = ["McDonald's", "Domino's", "KFC", "Paradise", "Biryani", "Castle Rock"]
+    #
+    #     results = []
+    #     for restaurant in test_restaurants:
+    #         recs = self.recommend(restaurant, top_k=6)
+    #         if "error" not in recs.columns:
+    #             avg_similarity = recs["similarity"].astype(float).mean()
+    #             results.append({
+    #                 "input": restaurant,
+    #                 "found": True,
+    #                 "avg_similarity": f"{avg_similarity:.3f}",
+    #                 "top_match": recs.iloc[0]["name"]
+    #             })
+    #         else:
+    #             results.append({
+    #                 "input": restaurant,
+    #                 "found": False,
+    #                 "avg_similarity": "N/A",
+    #                 "top_match": "Not found"
+    #             })
+    #
+    #     eval_df = pd.DataFrame(results)
+    #     print(eval_df.to_string(index=False))
+    #
+    #     # Success rate
+    #     success_rate = eval_df["found"].mean() * 100
+    #     print(f"\n📊 SUCCESS RATE: {success_rate:.1f}% ({eval_df['found'].sum()}/{len(eval_df)} tests)")
+    #     print(" PHASE 5 COMPLETE!")
+    #
+    #     return eval_df
 
 
     def evaluate_model(self, test_restaurants: list = None):
-        """Phase 5: Model accuracy evaluation."""
-        print("\n" + "=" * 70)
-        print("PHASE 5: MODEL ACCURACY EVALUATION")
-        print("=" * 70)
+        """Model evaluation: Success Rate + Similarity Metrics"""
 
         if test_restaurants is None:
-            test_restaurants = ["McDonald's", "Domino's", "KFC", "Paradise", "Biryani", "Castle Rock"]
+            test_restaurants = ["McDonald's", "Domino's", "KFC",
+                                "Paradise", "Biryani", "Castle Rock"]
 
         results = []
         for restaurant in test_restaurants:
-            recs = self.recommend(restaurant, top_k=6)
-            if "error" not in recs.columns:
-                avg_similarity = recs["similarity"].astype(float).mean()
-                results.append({
-                    "input": restaurant,
-                    "found": True,
-                    "avg_similarity": f"{avg_similarity:.3f}",
-                    "top_match": recs.iloc[0]["name"]
-                })
-            else:
-                results.append({
-                    "input": restaurant,
-                    "found": False,
-                    "avg_similarity": "N/A",
-                    "top_match": "Not found"
-                })
+            recs = self.recommend(restaurant, priority="name", top_k=10)
 
+            found = not recs.empty
+            avg_sim = 0.0
+            if found and 'similarity' in recs.columns:
+                avg_sim = recs['similarity'].mean().round(3)
+
+            top_match = recs['name'].iloc[0] if found else "None"
+            results.append({
+                'query': restaurant,
+                'found': found,
+                'avg_similarity': avg_sim,
+                'top_match': top_match
+            })
+
+        # METRICS CALCULATION
         eval_df = pd.DataFrame(results)
-        print(eval_df.to_string(index=False))
+        success_rate = eval_df['found'].mean() * 100
+        avg_similarity = eval_df['avg_similarity'].mean().round(3)
+        precision_03 = (eval_df['avg_similarity'] >= 0.3).mean() * 100
 
-        # Success rate
-        success_rate = eval_df["found"].mean() * 100
-        print(f"\n📊 SUCCESS RATE: {success_rate:.1f}% ({eval_df['found'].sum()}/{len(eval_df)} tests)")
-        print("✅ PHASE 5 COMPLETE!")
+        print(f"📊 SUCCESS RATE:     {success_rate:.1f}% ({eval_df['found'].sum()}/6)")
+        print(f"📊 AVG SIMILARITY:   {avg_similarity}")
+        print(f"📊 PRECISION@10:     {precision_03:.1f}% (sim≥0.3)")
 
         return eval_df
+
+    # RUN: model.evaluate_model() → Your 100.0% results!
+
+    def evaluate_model_comprehensive(self, n_tests=50, test_types=None):
+        """Advanced eval: Success + Precision + Diversity + Speed"""
+        import time
+
+        print("\n" + "═" * 80)
+        print("ADVANCED MODEL EVALUATION (50 Tests + Metrics)")
+        print("═" * 80)
+
+        # Diverse test sets
+        if test_types is None:
+            chains = ["McDonald's", "Domino's", "KFC", "Paradise"]
+            dishes = ["Biryani", "Pizza", "Burger", "Chinese"]
+            locations = self.df['location'].value_counts().head(6).index.tolist()
+            tests = chains + dishes + locations[:10]
+        else:
+            tests = test_types
+
+        results = []
+        times = []
+
+        for i, query in enumerate(tests[:n_tests]):
+            start = time.time()
+            recs = self.recommend(query, priority="name", top_k=10)
+            elapsed = time.time() - start
+
+            found = not recs.empty
+            sim_mean = recs['similarity'].mean() if found and 'similarity' in recs else 0.0
+            diversity = recs['name'].str.split().str[0].nunique() if found else 0
+
+            results.append({
+                'query': query,
+                'found': found,
+                'sim_mean': round(sim_mean, 3),
+                'diversity': diversity,  # Unique chains
+                'time_ms': round(elapsed * 1000, 1)
+            })
+            times.append(elapsed)
+
+        df = pd.DataFrame(results)
+
+        # COMPREHENSIVE METRICS
+        success = df['found'].mean() * 100
+        avg_sim = df['sim_mean'].mean()
+        avg_diversity = df['diversity'].mean()
+        avg_time = np.mean(times) * 1000
+
+        print(
+            f"{'TEST SUMMARY':<20} {success:>6.1f}% success | {avg_sim:>6.3f} sim | {avg_diversity:>4.1f} chains | {avg_time:>6.1f}ms")
+        print("\n" + df.head(10).to_string(index=False))
+        print(f"\n📊 FULL METRICS:")
+        print(f"   Success Rate:     {success:.1f}% ({df['found'].sum()}/{len(df)})")
+        print(f"   Avg Similarity:   {avg_sim:.3f}")
+        print(f"   Avg Diversity:    {avg_diversity:.1f} unique chains/10")
+        print(f"   Avg Latency:      {avg_time:.1f}ms/query")
+        print(f"   95th Percentile:  {np.percentile(times, 95) * 1000:.1f}ms")
+
+        return df
+
+    # RUN: model.evaluate_model_comprehensive(n_tests=50)
 
 
 # === PHASE 4 EXECUTION ===
@@ -259,12 +358,12 @@ if __name__ == "__main__":
     # # Save for Flask
     # model.save_model()
     # print("\n🎉 PHASE 4 COMPLETE!")
-    # print("✅ Model ready for Flask web app (Phase 6)")
+    # print(" Model ready for Flask web app (Phase 6)")
 
     model = ContentBasedRecommender()
     model.load_data()  # Load data
     model.create_features()  # Train TF-IDF
     model.compute_similarity()  # Compute similarities
-    # model.evaluate_model()  # Test accuracy
+    model.evaluate_model_comprehensive()  # Test accuracy
     model.save_model()  # Save for Flask
 

@@ -95,11 +95,13 @@ def main():
     clean_path.parent.mkdir(exist_ok=True)
     df_clean.to_csv(clean_path, index=False)
 
-    print(f"\n✅ SUCCESS!")
+    print(f"\n SUCCESS!")
     print(f"Raw shape:    {df_raw.shape}")
     print(f"Clean shape:  {df_clean.shape}")
     print(f"Cleaned file: {clean_path}")
     print(f"Rows reduced by: {(1 - len(df_clean) / len(df_raw)) * 100:.1f}%")
+
+    print(df_clean.head())
 
 
 if __name__ == "__main__":
