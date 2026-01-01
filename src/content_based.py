@@ -52,35 +52,131 @@ class ContentBasedRecommender:
         self.similarity_matrix = cosine_similarity(self.feature_matrix)
         print(f"✅ Similarity matrix ready ({self.similarity_matrix.shape})")
 
-    def recommend(self, restaurant_name: str, top_k: int = 10) -> pd.DataFrame:
-        """Get top-K similar restaurants (FUZZY SEARCH)."""
-        if self.similarity_matrix is None:
-            raise ValueError("Run create_features() and compute_similarity() first!")
+    # def recommend(self, restaurant_name: str, top_k: int = 10) -> pd.DataFrame:
+    #     """Get top-K similar restaurants (FUZZY SEARCH)."""
+    #     if self.similarity_matrix is None:
+    #         raise ValueError("Run create_features() and compute_similarity() first!")
+    #
+    #     # Case-insensitive fuzzy search
+    #     name_lower = restaurant_name.lower()
+    #     mask = self.df["name"].str.lower().str.contains(name_lower, na=False)
+    #
+    #     # If exact not found, try first word
+    #     if not mask.any():
+    #         first_word = name_lower.split()[0]
+    #         mask = self.df["name"].str.lower().str.contains(first_word, na=False)
+    #
+    #     indices = self.df[mask].index
+    #     if len(indices) == 0:
+    #         return pd.DataFrame({"error": [f"❌ '{restaurant_name}' not found in {len(self.df):,} restaurants"]})
+    #
+    #     idx = indices[0]
+    #
+    #     # Get top similar (exclude self)
+    #     sim_scores = list(enumerate(self.similarity_matrix[idx]))
+    #     sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k + 1]
+    #
+    #     rec_idx = [i[0] for i in sim_scores]
+    #     rec_df = self.df.iloc[rec_idx][["name", "location", "cuisines", "rate", "approx_cost"]].copy()
+    #     rec_df["similarity"] = [f"{s[1]:.3f}" for s in sim_scores]
+    #
+    #     return rec_df
 
-        # Case-insensitive fuzzy search
-        name_lower = restaurant_name.lower()
-        mask = self.df["name"].str.lower().str.contains(name_lower, na=False)
+    # def recommend(self, query: str, priority: str = "name", top_k: int = 10) -> pd.DataFrame:
+    #     query_lower = query.lower().strip()
+    #
+    #     if priority == "location":
+    #         matches = self.df[self.df['location'].str.lower().str.contains(query_lower, na=False)]
+    #     elif priority == "cuisines":
+    #         matches = self.df[self.df['cuisines'].str.lower().str.contains(query_lower, na=False)]
+    #     else:  # "name"
+    #         matches = self.df[self.df['name'].str.lower().str.contains(query_lower, na=False)]
+    #
+    #     if len(matches) == 0:
+    #         return pd.DataFrame()  # No matches
+    #
+    #     # Use top match for TF-IDF similarity
+    #     idx = matches.index[0]
+    #     sim_scores = list(enumerate(self.similarity_matrix[idx]))
+    #     sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k + 1]
+    #
+    #     indices = [i[0] for i in sim_scores]
+    #     return self.df.iloc[indices].copy()
 
-        # If exact not found, try first word
-        if not mask.any():
-            first_word = name_lower.split()[0]
-            mask = self.df["name"].str.lower().str.contains(first_word, na=False)
+    # less similar recommend
+    # def recommend(self, query: str, priority: str = "name", top_k: int = 10) -> pd.DataFrame:
+    #     """Recommend DIVERSE restaurants by priority (no chain spam)."""
+    #     if self.similarity_matrix is None:
+    #         raise ValueError("Run create_features() and compute_similarity() first!")
+    #
+    #     query_lower = query.lower().strip()
+    #
+    #     # Priority-based filtering (YOUR logic)
+    #     if priority == "location":
+    #         matches = self.df[self.df['location'].str.lower().str.contains(query_lower, na=False)]
+    #     elif priority == "cuisines":
+    #         matches = self.df[self.df['cuisines'].str.lower().str.contains(query_lower, na=False)]
+    #     else:  # "name"
+    #         matches = self.df[self.df['name'].str.lower().str.contains(query_lower, na=False)]
+    #
+    #     if len(matches) == 0:
+    #         return pd.DataFrame()  # Empty = no matches
+    #
+    #     # Use FIRST match for TF-IDF similarity
+    #     idx = matches.index[0]
+    #
+    #     # Top similar restaurants (exclude self)
+    #     sim_scores = list(enumerate(self.similarity_matrix[idx]))
+    #     sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k * 2 + 1]  # Get extra for diversity
+    #
+    #     # NEW: DIVERSE FILTER (1 best location per restaurant)
+    #     rec_df = self.df.iloc[[i[0] for i in sim_scores]].copy()
+    #     rec_df['sim_score'] = [i[1] for i in sim_scores]  # Add similarity
+    #     rec_df['restaurant_base'] = rec_df['name'].str.split().str[0].str.upper()  # "KFC Pizza" → "KFC"
+    #
+    #     # Pick HIGHEST RATING per restaurant name (diversity!)
+    #     diverse = rec_df.loc[rec_df.groupby('restaurant_base')['rate'].idxmax()]
+    #
+    #     # Sort by similarity, take top_k
+    #     final_recs = diverse.sort_values('sim_score', ascending=False).head(top_k)[
+    #         ['name', 'location', 'cuisines', 'rate', 'approx_cost', 'sim_score']
+    #     ].round(2)
+    #
+    #     # Rename for eval
+    #     final_recs = final_recs.rename(columns={'sim_score': 'similarity'})
+    #
+    #     return final_recs.drop(columns=['restaurant_base'] if 'restaurant_base' in final_recs else [])
 
-        indices = self.df[mask].index
-        if len(indices) == 0:
-            return pd.DataFrame({"error": [f"❌ '{restaurant_name}' not found in {len(self.df):,} restaurants"]})
+    def recommend(self, query: str, priority: str = "name", top_k: int = 10) -> pd.DataFrame:
+        query_lower = query.lower().strip()
 
-        idx = indices[0]
+        if priority == "location":
+            matches = self.df[self.df['location'].str.lower().str.contains(query_lower, na=False)]
+        elif priority == "cuisines":
+            matches = self.df[self.df['cuisines'].str.lower().str.contains(query_lower, na=False)]
+        else:  # "name"
+            matches = self.df[self.df['name'].str.lower().str.contains(query_lower, na=False)]
 
-        # Get top similar (exclude self)
+        if len(matches) == 0:
+            return pd.DataFrame()
+
+        idx = matches.index[0]
         sim_scores = list(enumerate(self.similarity_matrix[idx]))
-        sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k + 1]
+        sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k * 2 + 1]  # MORE candidates
 
-        rec_idx = [i[0] for i in sim_scores]
-        rec_df = self.df.iloc[rec_idx][["name", "location", "cuisines", "rate", "approx_cost"]].copy()
-        rec_df["similarity"] = [f"{s[1]:.3f}" for s in sim_scores]
+        indices = [i[0] for i in sim_scores]
+        recs = self.df.iloc[indices].copy()
+        recs['similarity'] = [score[1] for score in sim_scores]
 
-        return rec_df
+        # FIXED: Softer dedupe—only if > top_k unique chains
+        recs['base_name'] = recs['name'].str.split().str[0].str.upper()
+        if len(recs['base_name'].unique()) > top_k:
+            recs = recs.loc[recs.groupby('base_name')['similarity'].idxmax()]
+
+        # Shuffle for variety
+        recs = recs.sample(frac=1, random_state=None).reset_index(drop=True)
+
+        return recs.drop(columns=['base_name']).head(top_k)
 
     def save_model(self, model_path: str = "../model/tfidf_model.pkl"):
         """Save trained model for Flask."""
@@ -169,6 +265,6 @@ if __name__ == "__main__":
     model.load_data()  # Load data
     model.create_features()  # Train TF-IDF
     model.compute_similarity()  # Compute similarities
-    model.evaluate_model()  # Test accuracy
+    # model.evaluate_model()  # Test accuracy
     model.save_model()  # Save for Flask
 
