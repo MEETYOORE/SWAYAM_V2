@@ -1,0 +1,127 @@
+import pandas as pd
+import numpy as np
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from pathlib import Path
+import pickle
+import warnings
+
+warnings.filterwarnings("ignore")
+
+
+class ContentBasedRecommender:
+    def __init__(self, clean_data_path: str = "../DATASET/zomato_clean.csv"):  # YOUR PATH
+        self.clean_data_path = Path(clean_data_path)
+        self.df = None
+        self.tfidf = None
+        self.feature_matrix = None
+        self.similarity_matrix = None
+
+    def load_data(self):
+        """Load cleaned Zomato data."""
+        self.df = pd.read_csv(self.clean_data_path)
+        print(f"✅ Loaded {self.df.shape[0]:,} restaurants ({self.df.shape[1]} columns)")
+        print("Sample:")
+        print(self.df[["name", "location", "cuisines", "rate"]].head(3))
+
+    def create_features(self):
+        """TF-IDF vectorization on cuisines + location + name."""
+        print("\n🔄 Creating TF-IDF features...")
+
+        # Combine features into "soup" text
+        self.df["soup"] = (
+                self.df["cuisines"].fillna("") + " " +
+                self.df["location"].fillna("") + " " +
+                self.df["rest_type"].fillna("") + " " +
+                self.df["name"].fillna("")
+        )
+
+        # TF-IDF (your core algorithm)
+        self.tfidf = TfidfVectorizer(
+            max_features=5000,
+            stop_words="english",
+            ngram_range=(1, 2),
+            lowercase=True
+        )
+        self.feature_matrix = self.tfidf.fit_transform(self.df["soup"])
+        print(f"✅ Feature matrix: {self.feature_matrix.shape}")
+
+    def compute_similarity(self):
+        """Cosine similarity between all restaurants."""
+        print("🔄 Computing similarity matrix...")
+        self.similarity_matrix = cosine_similarity(self.feature_matrix)
+        print(f"✅ Similarity matrix ready ({self.similarity_matrix.shape})")
+
+    def recommend(self, restaurant_name: str, top_k: int = 10) -> pd.DataFrame:
+        """Get top-K similar restaurants (FUZZY SEARCH)."""
+        if self.similarity_matrix is None:
+            raise ValueError("Run create_features() and compute_similarity() first!")
+
+        # Case-insensitive fuzzy search
+        name_lower = restaurant_name.lower()
+        mask = self.df["name"].str.lower().str.contains(name_lower, na=False)
+
+        # If exact not found, try first word
+        if not mask.any():
+            first_word = name_lower.split()[0]
+            mask = self.df["name"].str.lower().str.contains(first_word, na=False)
+
+        indices = self.df[mask].index
+        if len(indices) == 0:
+            return pd.DataFrame({"error": [f"❌ '{restaurant_name}' not found in {len(self.df):,} restaurants"]})
+
+        idx = indices[0]
+
+        # Get top similar (exclude self)
+        sim_scores = list(enumerate(self.similarity_matrix[idx]))
+        sim_scores = sorted(sim_scores, key=lambda x: x[1], reverse=True)[1:top_k + 1]
+
+        rec_idx = [i[0] for i in sim_scores]
+        rec_df = self.df.iloc[rec_idx][["name", "location", "cuisines", "rate", "approx_cost"]].copy()
+        rec_df["similarity"] = [f"{s[1]:.3f}" for s in sim_scores]
+
+        return rec_df
+
+    def save_model(self, model_path: str = "../model/tfidf_model.pkl"):
+        """Save trained model for Flask."""
+        Path(model_path).parent.mkdir(exist_ok=True)
+        with open(model_path, "wb") as f:
+            pickle.dump(self, f)
+        print(f"✅ Model saved: {model_path}")
+
+
+# === PHASE 4 EXECUTION ===
+if __name__ == "__main__":
+    print("🚀 PHASE 4: CONTENT-BASED RECOMMENDER SYSTEM")
+    print("=" * 50)
+
+    # Initialize
+    model = ContentBasedRecommender()
+    model.load_data()
+    model.create_features()
+    model.compute_similarity()
+
+    # Test cases (your output showed these work!)
+    tests = [
+        "McDonald's",
+        "Domino's",
+        "Paradise",  # Fuzzy match
+        "Biryani"  # First word match
+    ]
+
+    print("\n" + "=" * 60)
+    print("🎯 RECOMMENDATION TESTS (Top 3)")
+    print("=" * 60)
+
+    for test in tests:
+        print(f"\n🔍 Searching for: '{test}'")
+        recs = model.recommend(test, top_k=3)
+        if "error" not in recs.columns:
+            print(recs.to_string(index=False))
+        else:
+            print(recs.iloc[0, 0])
+
+    # Save for Flask
+    model.save_model()
+    print("\n🎉 PHASE 4 COMPLETE!")
+    print("✅ Model ready for Flask web app (Phase 6)")
