@@ -90,38 +90,85 @@ class ContentBasedRecommender:
         print(f"✅ Model saved: {model_path}")
 
 
+    def evaluate_model(self, test_restaurants: list = None):
+        """Phase 5: Model accuracy evaluation."""
+        print("\n" + "=" * 70)
+        print("PHASE 5: MODEL ACCURACY EVALUATION")
+        print("=" * 70)
+
+        if test_restaurants is None:
+            test_restaurants = ["McDonald's", "Domino's", "KFC", "Paradise", "Biryani", "Castle Rock"]
+
+        results = []
+        for restaurant in test_restaurants:
+            recs = self.recommend(restaurant, top_k=6)
+            if "error" not in recs.columns:
+                avg_similarity = recs["similarity"].astype(float).mean()
+                results.append({
+                    "input": restaurant,
+                    "found": True,
+                    "avg_similarity": f"{avg_similarity:.3f}",
+                    "top_match": recs.iloc[0]["name"]
+                })
+            else:
+                results.append({
+                    "input": restaurant,
+                    "found": False,
+                    "avg_similarity": "N/A",
+                    "top_match": "Not found"
+                })
+
+        eval_df = pd.DataFrame(results)
+        print(eval_df.to_string(index=False))
+
+        # Success rate
+        success_rate = eval_df["found"].mean() * 100
+        print(f"\n📊 SUCCESS RATE: {success_rate:.1f}% ({eval_df['found'].sum()}/{len(eval_df)} tests)")
+        print("✅ PHASE 5 COMPLETE!")
+
+        return eval_df
+
+
 # === PHASE 4 EXECUTION ===
 if __name__ == "__main__":
-    print("🚀 PHASE 4: CONTENT-BASED RECOMMENDER SYSTEM")
-    print("=" * 50)
+    # print("🚀 PHASE 4: CONTENT-BASED RECOMMENDER SYSTEM")
+    # print("=" * 50)
+    #
+    # # Initialize
+    # model = ContentBasedRecommender()
+    # model.load_data()
+    # model.create_features()
+    # model.compute_similarity()
+    #
+    # # Test cases (your output showed these work!)
+    # tests = [
+    #     "McDonald's",
+    #     "Domino's",
+    #     "Paradise",  # Fuzzy match
+    #     "Biryani"  # First word match
+    # ]
+    #
+    # print("\n" + "=" * 60)
+    # print("🎯 RECOMMENDATION TESTS (Top 3)")
+    # print("=" * 60)
+    #
+    # for test in tests:
+    #     print(f"\n🔍 Searching for: '{test}'")
+    #     recs = model.recommend(test, top_k=3)
+    #     if "error" not in recs.columns:
+    #         print(recs.to_string(index=False))
+    #     else:
+    #         print(recs.iloc[0, 0])
+    #
+    # # Save for Flask
+    # model.save_model()
+    # print("\n🎉 PHASE 4 COMPLETE!")
+    # print("✅ Model ready for Flask web app (Phase 6)")
 
-    # Initialize
     model = ContentBasedRecommender()
-    model.load_data()
-    model.create_features()
-    model.compute_similarity()
+    model.load_data()  # Load data
+    model.create_features()  # Train TF-IDF
+    model.compute_similarity()  # Compute similarities
+    model.evaluate_model()  # Test accuracy
+    model.save_model()  # Save for Flask
 
-    # Test cases (your output showed these work!)
-    tests = [
-        "McDonald's",
-        "Domino's",
-        "Paradise",  # Fuzzy match
-        "Biryani"  # First word match
-    ]
-
-    print("\n" + "=" * 60)
-    print("🎯 RECOMMENDATION TESTS (Top 3)")
-    print("=" * 60)
-
-    for test in tests:
-        print(f"\n🔍 Searching for: '{test}'")
-        recs = model.recommend(test, top_k=3)
-        if "error" not in recs.columns:
-            print(recs.to_string(index=False))
-        else:
-            print(recs.iloc[0, 0])
-
-    # Save for Flask
-    model.save_model()
-    print("\n🎉 PHASE 4 COMPLETE!")
-    print("✅ Model ready for Flask web app (Phase 6)")
